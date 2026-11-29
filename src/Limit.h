@@ -1,8 +1,8 @@
 // Pure limit math, no game headers, so it can be tested on any compiler.
 #pragma once
 
-// A stat's cap for one spar: a ratio of the higher of the two partners'
-// unmodified values, never above the game's maximum skill.
+// A stat's cap for one spar: a ratio of the higher of our unmodified value and
+// the partner's opposing one, never above the game's maximum skill.
 inline float sparCap(float mine, float theirs, float ratio, float maxSkill)
 {
     float cap = (mine > theirs ? mine : theirs) * ratio;

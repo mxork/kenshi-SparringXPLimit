@@ -2,13 +2,14 @@
 
 An [RE_Kenshi](https://github.com/BFrizzleFoShizzle/RE_Kenshi) plugin that limits
 the XP your characters gain from sparring each other, so that sparring helps a
-weaker character catch up without becoming an endless way to train. The max trainable level
-is limited by the strongest *unmodified* skill level of the participants (configurable in settings).
+weaker character catch up without becoming an endless way to train.
+
+How high you can train is limited by your own skill or your partner's opposing skill, whichever is higher, using *unmodified* levels (the ratio is configurable in settings).
 
 It is a companion to the [Sparring 切磋](https://steamcommunity.com/sharedfiles/filedetails/?id=3776308916)
 mod. No affiliation.
 
-Somewhat inspired by my apprecation for and disappointment with [Partner Training Mat](https://steamcommunity.com/sharedfiles/filedetails/?id=3772196462). Characters actually sparring is just cooler then a training machine.
+Somewhat inspired by my appreciation for and disappointment with [Partner Training Mat](https://steamcommunity.com/sharedfiles/filedetails/?id=3772196462). Characters actually sparring is just cooler than a training machine.
 
 Written with Claude.
 
@@ -22,9 +23,21 @@ Written with Claude.
 
 The limit is applied to each stat separately, every time XP is awarded.
 
-**1. The cap** for a stat depends on the two characters fighting:
+**1. The cap** for a stat depends on your skill and your partner's *opposing*
+skill:
 
-    cap = min(ratio × higher of the two unmodified skill levels, 101)
+    cap = min(ratio × higher of (your skill, partner's opposing skill), 101)
+
+Which skill opposes yours follows Kenshi's
+[stronger opponent logic](https://kenshi.wiki/stronger-opponent-logic):
+
+| Your stat | Partner armed | Partner unarmed |
+|---|---|---|
+| Melee attack, weapon skills, martial arts | Melee defence | Martial arts |
+| Melee defence, dodge | Melee attack | Martial arts |
+| Strength, dexterity, toughness | The same stat | The same stat |
+
+All levels are unmodified: equipment, encumbrance and weather are ignored.
 
 `ratio` is the slider in the settings window, from 0x to 2x (default 1x). 101 is
 the vanilla maximum skill.
@@ -36,7 +49,7 @@ the vanilla maximum skill.
 A gain never goes past the cap. At or above the cap you gain nothing, and no stat
 is ever lowered.
 
-For example, at 1x with a partner whose skill is 40:
+For example, at 1x with a partner whose opposing skill is 40:
 
 | Your skill | XP you keep |
 |---|---|
@@ -46,28 +59,34 @@ For example, at 1x with a partner whose skill is 40:
 | 30 | 25% |
 | 40 or higher | 0% |
 
-So at 1x, whoever leads in a stat gains nothing in it, and the other character
-slows down while catching up.
+So at 1x, a stat that has reached the partner's opposing skill gains nothing, and
+a stat behind it slows down while catching up.
 
-**Ratios above 1x** let the leader train too. The cap is then measured from the
-leader's own skill and rises with it, so at 1.5x the leader keeps a third of
-their XP all the way until the cap reaches 101. A ratio of 0x blocks all
+**Ratios above 1x** let the leader train too. When your skill is the higher one,
+the cap is measured from it and rises with it, so at 1.5x you keep a third of
+your XP all the way until the cap reaches 101. A ratio of 0x blocks all
 limited XP.
 
 This applies on top of Kenshi's own slowdown for high skills.
 
 ### What is not limited
 
-- Precision shooting, crossbows, turrets and perception, so that stray bolts
-  between your characters are unaffected
-- First aid (medic skills)
-- Anything gained while not attacking another player character
+Only attributes (strength, dexterity, toughness), combat skills (melee attack,
+melee defence, dodge, martial arts) and weapon skills are limited. Any other skill,
+or anything gained while not attacking another player character, is not limited.
 
 ## Settings
 
 Open the game's options, go to the **MODS** tab and click **Sparring XP settings**.
-You can turn the limit on or off, set the cap ratio, and turn on logging of stat
-changes to `RE_Kenshi_log.txt`.
+There you can:
+
+- limit each group of stats separately (all on by default), grouped as on the
+  character stats panel:
+  - attributes: strength, dexterity, toughness
+  - combat skills: melee attack, melee defence, dodge, martial arts
+  - weapon skills
+- set the cap ratio
+- turn on logging of stat changes to `RE_Kenshi_log.txt`, for testing
 
 Settings are saved to `settings.ini` in the mod folder. If another mod raises the
 maximum skill, set `maxSkill` in that file.
@@ -99,6 +118,16 @@ Wine, and copies the DLL into `mod/`. It expects a toolchain directory
 The limit math has a test that needs no game files:
 
     g++ -std=c++98 tests/test_limit.cpp -o /tmp/test_limit && /tmp/test_limit
+
+To check the limit in game, turn on logging in the settings window, spar, then
+check every logged XP award (needs Python 3):
+
+    python3 tests/check_log.py path/to/RE_Kenshi_log.txt
+
+The log is overwritten each time the game starts. The checker can be tried
+without the game on sample lines:
+
+    g++ -std=c++98 tests/sample_log.cpp -o /tmp/sample_log && /tmp/sample_log | python3 tests/check_log.py -
 
 ## License
 

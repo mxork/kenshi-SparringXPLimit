@@ -9,7 +9,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>
 
-Settings g_settings = { true, 100, 101.0f, false };
+Settings g_settings = { true, true, true, 100, 101.0f, false };
 
 namespace
 {
@@ -41,8 +41,12 @@ void loadSettings()
             continue;
         std::string key = line.substr(0, equals);
         int value = std::atoi(line.c_str() + equals + 1);
-        if (key == "enabled")
-            g_settings.enabled = value != 0;
+        if (key == "limitAttributes")
+            g_settings.limitAttributes = value != 0;
+        else if (key == "limitCombat")
+            g_settings.limitCombat = value != 0;
+        else if (key == "limitWeapons")
+            g_settings.limitWeapons = value != 0;
         else if (key == "capRatioPercent")
             g_settings.capRatioPercent = value < 0 ? 0 : (value > 200 ? 200 : value);
         else if (key == "maxSkill")
@@ -59,7 +63,9 @@ void loadSettings()
 void saveSettings()
 {
     std::ofstream file(settingsPath().c_str());
-    file << "enabled=" << (g_settings.enabled ? 1 : 0) << "\n"
+    file << "limitAttributes=" << (g_settings.limitAttributes ? 1 : 0) << "\n"
+         << "limitCombat=" << (g_settings.limitCombat ? 1 : 0) << "\n"
+         << "limitWeapons=" << (g_settings.limitWeapons ? 1 : 0) << "\n"
          << "capRatioPercent=" << g_settings.capRatioPercent << "\n"
          << "maxSkill=" << g_settings.maxSkill << "\n"
          << "logChanges=" << (g_settings.logChanges ? 1 : 0) << "\n";

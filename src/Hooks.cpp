@@ -1,4 +1,5 @@
 #include "Hooks.h"
+#include "Groups.h"
 #include "Limit.h"
 #include "Settings.h"
 #include "StatLog.h"
@@ -25,12 +26,27 @@ namespace
         return me->getAttackTarget().getCharacter();
     }
 
-    // Ranged sparring does not exist, so these only rise from real shooting,
-    // including a stray bolt that hits another player character. Never limit them.
-    bool isRangedStat(StatsEnumerated stat)
+    // whether the player has the limit switched on for this covered stat
+    bool isLimitOn(StatsEnumerated stat)
     {
-        return stat == STAT_FRIENDLY_FIRE // "Precision Shooting"
-            || stat == STAT_CROSSBOWS || stat == STAT_TURRETS || stat == STAT_PERCEPTION;
+        if (isAttribute(stat))
+            return g_settings.limitAttributes;
+        return isCombatSkill(stat) ? g_settings.limitCombat : g_settings.limitWeapons;
+    }
+
+    // The partner's stat that ours is measured against, following the game's
+    // stronger opponent logic (https://kenshi.wiki/stronger-opponent-logic).
+    // Stats it says nothing about are measured against the same stat.
+    StatsEnumerated opposingStat(StatsEnumerated stat, CharStats* partner)
+    {
+        bool attacking = stat == STAT_MELEE_ATTACK || stat == STAT_MARTIALARTS
+            || isWeaponSkill(stat);
+        bool defending = stat == STAT_MELEE_DEFENCE || stat == STAT_DODGE;
+        if (!attacking && !defending)
+            return stat;
+        if (partner->isUnarmed())
+            return STAT_MARTIALARTS;
+        return attacking ? STAT_MELEE_DEFENCE : STAT_MELEE_ATTACK;
     }
 
     // Declared around each original call: snapshots in the constructor,
@@ -43,7 +59,8 @@ namespace
         {
             if (t_depth++ != 0 || !stats || !stats->me)
                 return;
-            if (!g_settings.enabled && !g_settings.logChanges)
+            if (!g_settings.limitAttributes && !g_settings.limitCombat && !g_settings.limitWeapons
+                && !g_settings.logChanges)
                 return;
             if (!stats->me->isPlayerCharacter())
                 return;
@@ -57,8 +74,10 @@ namespace
             for (int i = STAT_NONE + 1; i < STAT_END; ++i)
             {
                 StatsEnumerated stat = static_cast<StatsEnumerated>(i);
+                if (!isCovered(stat))
+                    continue;
                 float* ref = &stats->getStatRef(stat);
-                // several enum values may share one float; adjust it only once
+                // should two stats share one float, adjust it only once
                 bool seen = false;
                 for (int j = 0; j < count_ && !seen; ++j)
                     seen = refs_[j] == ref;
@@ -81,18 +100,30 @@ namespace
                 float raw = *refs_[i];
                 if (raw == old_[i])
                     continue;
-                Character* partner = isRangedStat(ids_[i]) ? NULL : partner_;
+                float ratio = g_settings.capRatioPercent / 100.0f;
+                StatsEnumerated against = ids_[i];
+                bool unarmed = false;
+                float theirs = 0;
                 float cap = 0;
-                if (partner)
+                if (partner_)
                 {
+                    CharStats* other = partner_->getStats();
+                    unarmed = other->isUnarmed();
+                    against = opposingStat(ids_[i], other);
                     // Our own unmodified value is the one from before this award.
-                    float theirs = partner->getStats()->getStat(ids_[i], true);
-                    cap = sparCap(old_[i], theirs, g_settings.capRatioPercent / 100.0f, g_settings.maxSkill);
-                    if (g_settings.enabled)
+                    theirs = other->getStat(against, true);
+                    cap = sparCap(old_[i], theirs, ratio, g_settings.maxSkill);
+                    if (isLimitOn(ids_[i]))
                         *refs_[i] = limitStat(old_[i], raw, cap);
                 }
                 if (g_settings.logChanges)
-                    recordXpCall(stats_->me, partner, source_, ids_[i], old_[i], raw, *refs_[i], cap);
+                {
+                    XpRecord record = { stats_->me->getName(),
+                        partner_ ? partner_->getName() : std::string(), source_, ids_[i],
+                        against, unarmed, isLimitOn(ids_[i]), ratio, g_settings.maxSkill,
+                        old_[i], raw, *refs_[i], theirs, cap };
+                    recordXpCall(stats_->me, record);
+                }
             }
         }
 
@@ -132,8 +163,6 @@ namespace
     XP_HOOK(xpToughness_RagdollEvent, (CharStats* self), (self))
     XP_HOOK(xpToughness_GetUpEvent, (CharStats* self), (self))
     XP_HOOK(xpToughness_PunchSomething, (CharStats* self, HitMaterialType mat), (self, mat))
-    XP_HOOK(xpMassCombat, (CharStats* self), (self))
-    XP_HOOK(xpRunning, (CharStats* self, float time, float speed), (self, time, speed))
     XP_HOOK(xpGeneral, (CharStats* self, float time, float mult, StatsEnumerated what), (self, time, mult, what))
 }
 
@@ -151,7 +180,5 @@ void installXpHooks()
     INSTALL(xpToughness_RagdollEvent)
     INSTALL(xpToughness_GetUpEvent)
     INSTALL(xpToughness_PunchSomething)
-    INSTALL(xpMassCombat)
-    INSTALL(xpRunning)
     INSTALL(xpGeneral)
 }

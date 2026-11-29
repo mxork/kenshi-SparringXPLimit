@@ -1,4 +1,5 @@
 #include "StatLog.h"
+#include "Groups.h"
 #include "Settings.h"
 
 #include <Debug.h>
@@ -10,13 +11,15 @@
 
 #include <cmath>
 #include <map>
-#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
 
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>
+
+// LogLine.h names stats by position
+typedef char StatNamesMatchEnum[SXL_STAT_COUNT == STAT_END ? 1 : -1];
 
 namespace
 {
@@ -26,22 +29,14 @@ namespace
     // that supplied them, so one that has since been freed is harmless.
     typedef std::pair<const Character*, int> StatKey;
 
-    struct Calls
-    {
-        Calls() : count(0), game(0), kept(0), cap(0) {}
-        int count;
-        double game; // total gain the game tried to award
-        double kept; // total gain actually applied
-        float cap;
-    };
-
     struct Pending
     {
-        std::string name;
-        std::map<std::string, Calls> bySource;
+        Pending() : kept(0) {}
+        double kept; // total gain the hooked calls applied
     };
 
     std::map<StatKey, Pending> s_pending;
+    std::vector<std::string> s_lines; // formatted, not yet written
     std::map<StatKey, float> s_last; // values at the previous summary
     DWORD s_lastTime = 0;
 
@@ -54,33 +49,14 @@ namespace
         ~Lock() { LeaveCriticalSection(&s_lock); }
     };
 
-    void write(const std::string& name, int stat, const float* before, float after,
-        const Pending* pending, double unhooked)
-    {
-        std::ostringstream out;
-        out.precision(7);
-        out << "SparringXPLimit: char=\"" << name << "\" stat="
-            << CharStats::getStatName(static_cast<StatsEnumerated>(stat));
-        if (before)
-            out << " before=" << *before << " after=" << after;
-        else
-            out << " after=" << after;
-        if (pending)
-        {
-            std::map<std::string, Calls>::const_iterator it;
-            for (it = pending->bySource.begin(); it != pending->bySource.end(); ++it)
-                out << " | " << it->first << " calls=" << it->second.count
-                    << " game=" << it->second.game << " kept=" << it->second.kept
-                    << " cap=" << it->second.cap;
-        }
-        if (std::fabs(unhooked) > 0.0001)
-            out << " | UNHOOKED change=" << unhooked;
-        DebugLog(out.str());
-    }
-
     void summarise()
     {
         Lock lock;
+        // queued lines go out even if logging has since been turned off
+        for (size_t i = 0; i < s_lines.size(); ++i)
+            DebugLog(s_lines[i]);
+        s_lines.clear();
+
         if (!g_settings.logChanges || !ou || !ou->player)
         {
             s_pending.clear();
@@ -100,36 +76,22 @@ namespace
                 continue;
             for (int i = STAT_NONE + 1; i < STAT_END; ++i)
             {
+                if (!isCovered(static_cast<StatsEnumerated>(i)))
+                    continue;
                 StatKey key(who, i);
                 float now = stats->getStatRef(static_cast<StatsEnumerated>(i));
                 std::map<StatKey, float>::iterator last = s_last.find(key);
-                std::map<StatKey, Pending>::iterator pending = s_pending.find(key);
-
                 if (last != s_last.end() && last->second != now)
                 {
                     double unhooked = static_cast<double>(now) - last->second;
+                    std::map<StatKey, Pending>::const_iterator pending = s_pending.find(key);
                     if (pending != s_pending.end())
-                    {
-                        std::map<std::string, Calls>::const_iterator it;
-                        for (it = pending->second.bySource.begin(); it != pending->second.bySource.end(); ++it)
-                            unhooked -= it->second.kept;
-                    }
-                    write(who->getName(), i, &last->second, now,
-                        pending != s_pending.end() ? &pending->second : NULL, unhooked);
-                    if (pending != s_pending.end())
-                        s_pending.erase(pending);
+                        unhooked -= pending->second.kept;
+                    if (std::fabs(unhooked) > 0.0001)
+                        DebugLog(formatUnhooked(who->getName(), i, unhooked));
                 }
                 s_last[key] = now;
             }
-        }
-
-        // calls whose stat did not move, e.g. fully capped
-        std::map<StatKey, Pending>::const_iterator rest;
-        for (rest = s_pending.begin(); rest != s_pending.end(); ++rest)
-        {
-            std::map<StatKey, float>::const_iterator last = s_last.find(rest->first);
-            if (last != s_last.end())
-                write(rest->second.name, rest->first.second, NULL, last->second, &rest->second, 0);
         }
         s_pending.clear();
     }
@@ -147,28 +109,37 @@ namespace
     }
 }
 
-void recordXpCall(Character* who, Character* partner, const char* source,
-    StatsEnumerated stat, float before, float game, float kept, float cap)
+void recordSettings()
 {
-    std::string label(source);
-    if (partner)
-        label += " sparring \"" + partner->getName() + "\"";
-    else
-        label += " (not sparring)";
+    // remembers what was last queued, so only real changes are written
+    static std::string last;
+    static bool wasLogging = false;
 
     Lock lock;
-    Pending& pending = s_pending[StatKey(who, stat)];
-    pending.name = who->getName();
-    Calls& calls = pending.bySource[label];
-    ++calls.count;
-    calls.game += static_cast<double>(game) - before;
-    calls.kept += static_cast<double>(kept) - before;
-    calls.cap = cap;
+    std::string line = formatSettings(g_settings.limitAttributes, g_settings.limitCombat,
+        g_settings.limitWeapons, g_settings.capRatioPercent / 100.0f,
+        g_settings.maxSkill,
+        g_settings.logChanges);
+    if ((g_settings.logChanges || wasLogging) && line != last)
+    {
+        s_lines.push_back(line);
+        last = line;
+    }
+    wasLogging = g_settings.logChanges;
+}
+
+void recordXpCall(const Character* who, const XpRecord& record)
+{
+    Lock lock;
+    s_lines.push_back(formatCall(record));
+    Pending& pending = s_pending[StatKey(who, record.stat)];
+    pending.kept += static_cast<double>(record.kept) - record.before;
 }
 
 void installStatLog()
 {
     InitializeCriticalSection(&s_lock);
+    recordSettings(); // the starting settings
     if (KenshiLib::SUCCESS != KenshiLib::AddHook(
             KenshiLib::GetRealAddress(&GameWorld::_NV_mainLoop_GPUSensitiveStuff), mainLoop_hook, &mainLoop_orig))
         ErrorLog("SparringXPLimit: could not hook the main loop; stat summaries are off");

@@ -2,6 +2,7 @@
 // window, the same arrangement RE_Kenshi uses for its settings.
 #include "OptionsUi.h"
 #include "Settings.h"
+#include "StatLog.h"
 
 #include <Debug.h>
 #include <core/Functions.h>
@@ -29,8 +30,14 @@ namespace
     {
         std::ostringstream text;
         text << "Skill cap: " << std::fixed << std::setprecision(2)
-             << g_settings.capRatioPercent / 100.0f << "x the higher partner's skill";
+             << g_settings.capRatioPercent / 100.0f << "x the higher skill";
         s_ratioLabel->setCaption(text.str());
+    }
+
+    void onChanged()
+    {
+        saveSettings();
+        recordSettings();
     }
 
     // one handler per tick box
@@ -40,14 +47,14 @@ namespace
         MyGUI::Button* box = sender->castType<MyGUI::Button>();
         g_settings.*Field = !(g_settings.*Field);
         box->setStateSelected(g_settings.*Field);
-        saveSettings();
+        onChanged();
     }
 
     void onRatio(MyGUI::ScrollBar*, size_t position)
     {
         g_settings.capRatioPercent = static_cast<int>(position);
         showRatio();
-        saveSettings();
+        onChanged();
     }
 
     void onWindowButton(MyGUI::Window* sender, const std::string& name)
@@ -60,10 +67,10 @@ namespace
         void (*handler)(MyGUI::Widget*), const char* name)
     {
         MyGUI::TextBox* label = parent->createWidgetReal<MyGUI::TextBox>("Kenshi_GenericTextBoxFlat",
-            0.04f, y, 0.80f, 0.14f, MyGUI::Align::Default, std::string(name) + "Label");
+            0.04f, y, 0.80f, 0.12f, MyGUI::Align::Default, std::string(name) + "Label");
         label->setCaption(caption);
         MyGUI::Button* box = parent->createWidgetReal<MyGUI::Button>("Kenshi_TickBoxSkin",
-            0.87f, y, 0.08f, 0.14f, MyGUI::Align::Default, name);
+            0.87f, y, 0.08f, 0.12f, MyGUI::Align::Default, name);
         box->setStateSelected(value);
         box->eventMouseButtonClick += MyGUI::newDelegate(handler);
     }
@@ -71,24 +78,28 @@ namespace
     void createSettingsWindow()
     {
         s_window = MyGUI::Gui::getInstance().createWidgetReal<MyGUI::Window>("Kenshi_WindowCX",
-            0.33f, 0.30f, 0.34f, 0.32f, MyGUI::Align::Center, "Window", "SparringXPLimitWindow");
+            0.33f, 0.28f, 0.34f, 0.44f, MyGUI::Align::Center, "Window", "SparringXPLimitWindow");
         s_window->setCaption("Sparring XP Limit");
         s_window->eventWindowButtonPressed += MyGUI::newDelegate(onWindowButton);
         MyGUI::Widget* client = s_window->getClientWidget();
 
-        addTick(client, 0.04f, "Limit XP from sparring", g_settings.enabled,
-            onTick<&Settings::enabled>, "SXLEnabled");
+        addTick(client, 0.02f, "Limit attributes",
+            g_settings.limitAttributes, onTick<&Settings::limitAttributes>, "SXLAttributes");
+        addTick(client, 0.16f, "Limit combat skills", g_settings.limitCombat,
+            onTick<&Settings::limitCombat>, "SXLCombat");
+        addTick(client, 0.30f, "Limit weapon skills", g_settings.limitWeapons,
+            onTick<&Settings::limitWeapons>, "SXLWeapons");
 
         s_ratioLabel = client->createWidgetReal<MyGUI::TextBox>("Kenshi_GenericTextBoxFlat",
-            0.04f, 0.28f, 0.91f, 0.16f, MyGUI::Align::Default, "SXLRatioLabel");
+            0.04f, 0.49f, 0.91f, 0.12f, MyGUI::Align::Default, "SXLRatioLabel");
         showRatio();
         MyGUI::ScrollBar* ratio = client->createWidgetReal<MyGUI::ScrollBar>("Kenshi_ScrollBar",
-            0.04f, 0.47f, 0.91f, 0.12f, MyGUI::Align::Default, "SXLRatio");
+            0.04f, 0.64f, 0.91f, 0.09f, MyGUI::Align::Default, "SXLRatio");
         ratio->setScrollRange(201); // positions 0..200
         ratio->setScrollPosition(g_settings.capRatioPercent);
         ratio->eventScrollChangePosition += MyGUI::newDelegate(onRatio);
 
-        addTick(client, 0.70f, "Log stat changes (for testing)", g_settings.logChanges,
+        addTick(client, 0.81f, "Log stat changes", g_settings.logChanges,
             onTick<&Settings::logChanges>, "SXLLog");
     }
 
