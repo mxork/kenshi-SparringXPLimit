@@ -13,6 +13,8 @@ Somewhat inspired by my appreciation for and disappointment with [Partner Traini
 
 Written with Claude.
 
+[Sparring XP Limit on the Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3848240741)
+
 ## Requirements
 
 - Kenshi (tested on 1.0.65)

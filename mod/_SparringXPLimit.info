@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<ModData xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <id>3848240741</id>
+  <mod>SparringXPLimit</mod>
+  <title>Sparring XP Limit</title>
+  <tags>
+    <string>Gameplay</string>
+  </tags>
+  <visibility>0</visibility>
+  <lastUpdate xsi:nil="true" />
+</ModData>
