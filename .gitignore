@@ -1,0 +1,8 @@
+CLAUDE.md
+testlogs/
+build/
+graft/
+# copied into mod/ by build.sh
+mod/SparringXPLimit.dll
+mod/LICENSE
+mod/settings.ini

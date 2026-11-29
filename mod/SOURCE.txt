@@ -1,0 +1,2 @@
+SparringXPLimit is free software under the GNU GPL version 3 (see LICENSE).
+Source code: https://github.com/mxork/kenshi-SparringXPLimit
