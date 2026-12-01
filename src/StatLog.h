@@ -13,4 +13,7 @@ void recordSettings();
 // May be called from any thread; the line is written from the main loop.
 void recordXpCall(const Character* who, const XpRecord& record);
 
+// Queue any other formatted line, from any thread.
+void recordLine(const std::string& line);
+
 void installStatLog();

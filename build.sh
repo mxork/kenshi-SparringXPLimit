@@ -14,7 +14,7 @@ SDK="$TOOLCHAIN/msroot/WinSDKBuild_amd64/Program Files/Microsoft SDKs/Windows/v7
 DEPS=$TOOLCHAIN/deps
 
 win() { winepath -w "$1"; }
-INCLUDE="$(win "$VCINC");$(win "$SDK/Include");$(win "$DEPS");$(win "$DEPS/KenshiLib/Include");$(win "$DEPS/boost_1_60_0")"
+INCLUDE="$(win "$VCINC");$(win "$SDK/Include");$(win "$DEPS");$(win "$DEPS/KenshiLib/Include");$(win "$DEPS/KenshiLib/Include/kenshi");$(win "$DEPS/boost_1_60_0")"
 LIB="$(win "$VC/lib/amd64");$(win "$SDK/Lib/x64");$(win "$DEPS/KenshiLib/Libraries");$(win "$DEPS/boost_1_60_0/stage/lib")"
 export INCLUDE LIB
 

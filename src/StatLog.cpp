@@ -1,5 +1,6 @@
 #include "StatLog.h"
 #include "Groups.h"
+#include "Kep.h"
 #include "Settings.h"
 
 #include <Debug.h>
@@ -117,7 +118,8 @@ void recordSettings()
 
     Lock lock;
     std::string line = formatSettings(g_settings.limitAttributes, g_settings.limitCombat,
-        g_settings.limitWeapons, g_settings.capRatioPercent / 100.0f,
+        g_settings.limitWeapons, g_settings.limitRanged, kepRangedDodge(),
+        g_settings.capRatioPercent / 100.0f,
         g_settings.maxSkill,
         g_settings.logChanges);
     if ((g_settings.logChanges || wasLogging) && line != last)
@@ -134,6 +136,12 @@ void recordXpCall(const Character* who, const XpRecord& record)
     s_lines.push_back(formatCall(record));
     Pending& pending = s_pending[StatKey(who, record.stat)];
     pending.kept += static_cast<double>(record.kept) - record.before;
+}
+
+void recordLine(const std::string& line)
+{
+    Lock lock;
+    s_lines.push_back(line);
 }
 
 void installStatLog()

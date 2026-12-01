@@ -16,8 +16,9 @@ WEAPONS = {"katanas", "sabres", "hackers", "heavy_weapons", "blunt", "polearms",
 COMBAT = {"melee_attack", "melee_defence", "dodge", "martial_arts"}
 ATTACKING = WEAPONS | {"melee_attack", "martial_arts"}
 DEFENDING = {"melee_defence", "dodge"}
-ATTRIBUTES = {"strength", "dexterity", "toughness"}
-COVERED = ATTRIBUTES | COMBAT | WEAPONS  # nothing else may be logged
+ATTRIBUTES = {"strength", "dexterity", "toughness", "perception"}
+RANGED = {"crossbows", "turrets"}
+COVERED = ATTRIBUTES | COMBAT | WEAPONS | RANGED  # nothing else may be logged
 
 # the game stores stats as 32-bit floats; one step near 101 is about 8e-6
 TOLERANCE = 2e-5
@@ -27,7 +28,11 @@ def close(a, b):
     return abs(a - b) <= TOLERANCE
 
 
-def opposing(stat, unarmed):
+def opposing(stat, unarmed, shot, vs_dodge):
+    if shot and stat in COMBAT | WEAPONS:
+        return shot
+    if stat in ("crossbows", "turrets") and vs_dodge:
+        return "dodge"
     if stat in ATTACKING:
         return "martial_arts" if unarmed else "melee_defence"
     if stat in DEFENDING:
@@ -48,6 +53,8 @@ def switch_for(stat):
         return "limitAttributes"
     if stat in COMBAT:
         return "limitCombat"
+    if stat in RANGED:
+        return "limitRanged"
     return "limitWeapons"
 
 
@@ -70,7 +77,11 @@ def problems(r, settings):
             wrong.append("not sparring, but kept %s != game %s" % (r["kept"], r["game"]))
         return wrong
 
-    against = opposing(r["stat"], r["unarmed"])
+    shot = r.get("shot")
+    if shot and shot not in ("crossbows", "turrets"):
+        wrong.append("unexpected shot %s" % shot)
+    vs_dodge = settings is not None and settings.get("kepRangedDodge", False)
+    against = opposing(r["stat"], r["unarmed"], shot, vs_dodge)
     if r["against"] != against:
         wrong.append("compared against %s, expected %s" % (r["against"], against))
     cap = min(r["ratio"] * max(r["before"], r["theirs"]), r["max"])
@@ -99,6 +110,8 @@ def main(paths):
     calls = failures = 0
     seen = collections.Counter()
     unhooked = collections.Counter()
+    shots = collections.Counter()
+    fired = collections.Counter()
     for path in paths:
         settings = None  # each log starts with its own
         stream = sys.stdin if path == "-" else open(path, encoding="utf-8", errors="replace")
@@ -110,9 +123,19 @@ def main(paths):
                 r = json.loads(line[start + 4:])
                 if r["type"] == "settings":
                     changed = ["%s=%s" % (k, r[k]) for k in r
-                               if k != "type" and (settings is None or r[k] != settings[k])]
+                               if k != "type" and (settings is None or r[k] != settings.get(k))]
                     print("settings %s:%d: %s" % (path, number, " ".join(changed)))
                     settings = r
+                    continue
+                if r["type"] == "dodge":
+                    print("dodge %s:%d: %s" % (path, number, line[start + 4:].strip()))
+                    continue
+                if r["type"] == "shot":
+                    shots[(r["stat"], "aimed" if r["aim"] == r["hit"] else "stray",
+                           r["onPurpose"])] += 1
+                    continue
+                if r["type"] == "fired":
+                    fired[(r["stat"], r["target"] is not None)] += 1
                     continue
                 if r["type"] == "unhooked":
                     if r["stat"] not in COVERED:
@@ -132,6 +155,10 @@ def main(paths):
         print("%-20s %-16s %-13s %s" % ("stat", "against", "outcome", "calls"))
         for key in sorted(seen):
             print("%-20s %-16s %-13s %d" % (key + (seen[key],)))
+    for key in sorted(shots):
+        print("shots: %s, %s, onPurpose=%s: %d" % (key + (shots[key],)))
+    for key in sorted(fired):
+        print("fired: %s, at a character=%s: %d" % (key + (fired[key],)))
     for stat in sorted(unhooked):
         print("note: %d unhooked change(s) to %s" % (unhooked[stat], stat))
     print("%d calls checked, %d failures" % (calls, failures))
